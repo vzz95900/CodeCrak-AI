@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CodeCrak AI — Intelligent Code Review</title>
+  <meta name="description" content="AI-powered code review and bug detection agent. Analyze code for bugs, security vulnerabilities, performance issues, and get auto-fix suggestions.">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+</head>
+<body>
+  <div class="bg-mesh"></div>
+
+  <div class="app-container">
+    <!-- ═══ Header ═══ -->
+    <header class="header">
+      <div class="header-brand">
+        <div class="header-logo">🔍</div>
+        <div>
+          <div class="header-title">CodeCrak AI</div>
+          <div class="header-subtitle">Intelligent Code Review & Bug Detection</div>
+        </div>
+      </div>
+      <nav class="header-nav">
+        <button class="nav-btn active" data-section="review" id="nav-review">⚡ Review</button>
+        <button class="nav-btn" data-section="history" id="nav-history">📋 History</button>
+      </nav>
+    </header>
+
+    <!-- ═══ Review Section ═══ -->
+    <section class="section active" id="section-review">
+
+      <!-- Input Panel -->
+      <div class="input-panel glass" id="input-panel">
+        <div class="input-tabs">
+          <button class="input-tab active" data-tab="paste" id="tab-paste">📝 Paste Code</button>
+          <button class="input-tab" data-tab="upload" id="tab-upload">📁 Upload File</button>
+          <button class="input-tab" data-tab="github" id="tab-github">🐙 GitHub PR</button>
+        </div>
+
+        <!-- Tab: Paste Code -->
+        <div class="tab-content active" id="content-paste">
+          <textarea class="code-input" id="code-input"
+            placeholder="Paste your code here for review...&#10;&#10;Supports Python, JavaScript, TypeScript, Java, and C++"></textarea>
+          <div class="input-row">
+            <select class="lang-select" id="lang-select">
+              <option value="">Auto-detect language</option>
+              <option value="python">Python</option>
+              <option value="javascript">JavaScript</option>
+              <option value="typescript">TypeScript</option>
+              <option value="java">Java</option>
+              <option value="cpp">C++</option>
+            </select>
+            <button class="analyze-btn" id="btn-analyze-code" onclick="analyzeCode()">
+              <span class="spinner"></span>
+              <span class="btn-text">⚡ Analyze Code</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab: Upload File -->
+        <div class="tab-content" id="content-upload">
+          <div class="upload-zone" id="upload-zone">
+            <input type="file" id="file-input" accept=".py,.js,.ts,.jsx,.tsx,.java,.cpp,.c,.h,.hpp,.cxx,.cc">
+            <div class="upload-icon">📂</div>
+            <div class="upload-text">Drag & drop a file or <span>browse</span></div>
+            <div class="upload-filename" id="upload-filename"></div>
+          </div>
+          <div class="input-row" style="margin-top:1rem;">
+            <button class="analyze-btn" id="btn-analyze-file" onclick="analyzeFile()">
+              <span class="spinner"></span>
+              <span class="btn-text">⚡ Analyze File</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab: GitHub PR -->
+        <div class="tab-content" id="content-github">
+          <div class="gh-input-wrapper">
+            <input type="text" class="gh-input" id="gh-url"
+              placeholder="https://github.com/owner/repo/pull/123">
+            <button class="analyze-btn" id="btn-analyze-gh" onclick="analyzeGitHub()">
+              <span class="spinner"></span>
+              <span class="btn-text">⚡ Analyze PR</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Results (hidden until review) -->
+      <div id="results-container" style="display:none;">
+
+        <!-- Summary Banner -->
+        <div class="review-summary glass" id="review-summary"></div>
+
+        <!-- Warning Banner (shown when LLM is skipped) -->
+        <div class="warning-banner" id="warning-banner" style="display:none;">
+          <div class="warning-icon">⚠️</div>
+          <div class="warning-content">
+            <strong>Partial Review — LLM Disabled</strong>
+            <div id="warning-message">No valid API key found. Only AST pattern analysis ran. Add your GEMINI_API_KEY to .env for full AI-powered review with logic bug detection, security reasoning, and fix suggestions.</div>
+          </div>
+        </div>
+
+        <!-- Export Bar -->
+        <div class="export-bar" id="export-bar" style="display:none;">
+          <button class="export-btn" onclick="exportMarkdown()">📄 Export Markdown</button>
+          <button class="export-btn" onclick="exportHTML()">🌐 Export HTML</button>
+          <button class="export-btn" onclick="window.print()">🖨️ Print</button>
+        </div>
+
+        <!-- Streaming Progress (shown during stream mode) -->
+        <div class="stream-progress glass" id="stream-progress" style="display:none;">
+          <div class="stream-stages">
+            <div class="stream-stage" id="stage-detect"><span class="stage-icon">🔍</span> Detecting language...</div>
+            <div class="stream-stage" id="stage-ast"><span class="stage-icon">🌳</span> Running AST analysis...</div>
+            <div class="stream-stage" id="stage-llm"><span class="stage-icon">🤖</span> Running AI deep review...</div>
+            <div class="stream-stage" id="stage-report"><span class="stage-icon">📊</span> Generating report...</div>
+          </div>
+        </div>
+
+        <!-- Summary Cards -->
+        <div class="summary-cards" id="summary-cards">
+          <div class="summary-card glass">
+            <div class="card-icon">🔎</div>
+            <div class="card-value primary" id="card-total">0</div>
+            <div class="card-label">Total Issues</div>
+          </div>
+          <div class="summary-card glass">
+            <div class="card-icon">🚨</div>
+            <div class="card-value critical" id="card-critical">0</div>
+            <div class="card-label">Critical</div>
+          </div>
+          <div class="summary-card glass">
+            <div class="health-ring">
+              <svg width="80" height="80" viewBox="0 0 80 80">
+                <circle class="health-ring-bg" cx="40" cy="40" r="34"></circle>
+                <circle class="health-ring-fill" id="health-ring-fill" cx="40" cy="40" r="34"
+                  stroke-dasharray="213.6" stroke-dashoffset="213.6"></circle>
+              </svg>
+              <div class="health-ring-text" id="health-score-text">0</div>
+            </div>
+            <div class="card-label">Code Health</div>
+          </div>
+          <div class="summary-card glass">
+            <div class="card-icon">🧬</div>
+            <div class="card-value" id="card-language" style="font-size:1.2rem;">—</div>
+            <div class="card-label">Language</div>
+          </div>
+        </div>
+
+        <!-- Charts -->
+        <div class="charts-row">
+          <div class="chart-panel glass">
+            <div class="chart-title">📊 Issues by Category</div>
+            <div class="chart-container"><canvas id="chart-category"></canvas></div>
+          </div>
+          <div class="chart-panel glass">
+            <div class="chart-title">📈 Issues by Severity</div>
+            <div class="chart-container"><canvas id="chart-severity"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Diff View (shown for GitHub PRs) -->
+        <div class="diff-panel glass" id="diff-panel" style="display:none;">
+          <div class="panel-header">📋 Diff View</div>
+          <div id="diff-display"></div>
+        </div>
+
+        <!-- Split Pane: Code + Findings -->
+        <div class="split-pane">
+          <div class="code-panel glass" id="code-panel">
+            <div class="panel-header">📄 Source Code</div>
+            <div class="code-display" id="code-display"></div>
+          </div>
+          <div class="findings-panel glass" id="findings-panel">
+            <div class="panel-header">💬 Review Findings <span id="finding-count-badge" style="margin-left:auto; color:var(--primary); font-size:0.8rem;"></span></div>
+            <div id="findings-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ History Section ═══ -->
+    <section class="section" id="section-history">
+      <div class="glass" style="padding:2rem;">
+        <h2 style="font-size:1.3rem; font-weight:800; margin-bottom:1.5rem; background:linear-gradient(135deg,var(--primary),var(--secondary)); -webkit-background-clip:text; -webkit-text-fill-color:transparent;">Review History</h2>
+        <div class="history-list" id="history-list">
+          <div class="history-empty">
+            <div class="history-empty-icon">📭</div>
+            <div>No reviews yet. Analyze some code to get started!</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Loading Overlay -->
+  <div class="loading-overlay" id="loading-overlay">
+    <div class="loading-spinner"></div>
+    <div class="loading-text">Analyzing your code...</div>
+    <div class="loading-subtext" id="loading-subtext">Running AST analysis & LLM review</div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
